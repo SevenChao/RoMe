@@ -79,6 +79,9 @@ class BaseDataset(Dataset):
         sample["focal_pytorch3d"] = focal_pytorch3d
         sample["p0_pytorch3d"] = p0_pytorch3d
         sample["image_shape"] = image_shape
+        # #打印消息
+        # print(f"Transform_pytorch3d: {Transform_pytorch3d}", f"focal_pytorch3d: {focal_pytorch3d}",
+        #       f"p0_pytorch3d: {p0_pytorch3d}", f"image_shape: {image_shape}")
         return sample
 
     def __opencv_camera2pytorch3d(self, world2camera, camera_K, image_shape):

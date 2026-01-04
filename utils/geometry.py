@@ -181,7 +181,7 @@ def cutHiveMeshWithPoses(vertices, faces, bev_size_pixel, x_length, y_length, po
     # Clamp pixel coordinates to valid range
     pixel_xy[:, 0] = np.clip(pixel_xy[:, 0], 0, num_vertices_x - 2)
     pixel_xy[:, 1] = np.clip(pixel_xy[:, 1], 0, num_vertices_y - 2)
-    pixel_xy = pixel_xy.astype(np.long)
+    pixel_xy = pixel_xy.astype(np.int64)
     
     # Mark camera positions in mask
     mask[pixel_xy[:, 0], pixel_xy[:, 1]] = 1
@@ -192,7 +192,7 @@ def cutHiveMeshWithPoses(vertices, faces, bev_size_pixel, x_length, y_length, po
 
     # Dilate the mask to expand regions around camera positions
     kernel_size = int(cut_range / resolution)  # Kernel size to cover cut_range meters
-    kernel = np.ones((kernel_size, kernel_size), dtype=np.long)
+    kernel = np.ones((kernel_size, kernel_size), dtype=np.int64)
     
     # Apply morphological dilation to expand the mask
     mask = cv2.dilate(mask.astype(np.uint8), kernel, iterations=2)
@@ -206,6 +206,7 @@ def cutHiveMeshWithPoses(vertices, faces, bev_size_pixel, x_length, y_length, po
     
     # Create mesh with face quality information
     source_mesh = pymeshlab.Mesh(vertex_matrix=vertices.numpy(), face_matrix=faces.numpy(), f_quality_array=face_quality)
+    # source_mesh = pymeshlab.Mesh(vertex_matrix=vertices.numpy(), face_matrix=faces.numpy(), f_scalar_array=face_quality)
     
     # Use pymeshlab to filter mesh
     ms = pymeshlab.MeshSet()
@@ -300,3 +301,4 @@ if __name__ == '__main__':
     vertices, faces, bev_size_pixel = createHiveFlatMesh(1.0, 1.0)
     print(f"Created mesh with {len(vertices)} vertices and {len(faces)} faces")
     print(f"Grid shape: {bev_size_pixel}")
+

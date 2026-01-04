@@ -211,6 +211,8 @@ class RendererBev(nn.Module):
             image_size=(int(image_size[0]), int(image_size[1])),  # (640, 1024)
             blur_radius=0.0,      # No anti-aliasing blur
             faces_per_pixel=1,    # Only render the closest face per pixel
+            # perspective_correct=True,  # Enable perspective correction
+            # bin_size=0,           # Use naive rasterization to avoid bin overflow warnings
         )
 
     def forward(self, input):

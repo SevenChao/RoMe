@@ -255,11 +255,11 @@ class NuscDataset(BaseDataset):
         # dilate itereation 2 for moving objects
         label_movable = label >= 52
         kernel = np.ones((10, 10), dtype=np.uint8)
-        label_movable = cv2.dilate(label_movable.astype(np.uint8), kernel, 2).astype(np.bool)
+        label_movable = cv2.dilate(label_movable.astype(np.uint8), kernel, 2).astype(np.bool_)
 
         label_off_road = label_off_road | label_movable
         mask[label_off_road] = 0
-        label[~(mask.astype(np.bool))] = 64
+        label[~(mask.astype(np.bool_))] = 64
         mask = mask.astype(np.float32)
         return mask, label
 
@@ -290,7 +290,7 @@ class NuscDataset(BaseDataset):
         if camera_name == "CAM_BACK":
             h = mask.shape[0]
             mask[int(0.83 * h):, :] = 0
-        label = self.remap_semantic(label).astype(np.long)
+            label = self.remap_semantic(label).astype(np.int64)
 
         mask = mask[crop_cy:, :]  # crop the sky
         label = label[crop_cy:, :]

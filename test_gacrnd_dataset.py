@@ -15,7 +15,7 @@ def test_dataset_loading():
     """Test loading GACRND dataset"""
     
     # Dataset path
-    dataset_path = "/home/stevenchao/CBZoom/Auto-Labeling/Dataset/GACRT026_1758521322"
+    dataset_path = "/mnt/d/work/data/GACRT026_1758521322/test_part"
     
     # Load config
     config_path = "configs/local_gac.yaml"
@@ -156,7 +156,10 @@ def test_dataset_loading():
                 
                 # Convert mask to visualization (0=black, 1=white)
                 mask_vis = (mask * 255).astype(np.uint8)
-                mask_colored = cv2.applyColorMap(mask_vis, cv2.COLORMAP_JET)
+                
+                #mask_vis 转为三通道，存在mask_colored
+                mask_colored = cv2.cvtColor(mask_vis, cv2.COLOR_GRAY2BGR)
+                # mask_colored = cv2.applyColorMap(mask_vis, cv2.COLORMAP_JET)
                 
                 # Create overlay: image with mask overlay
                 mask_overlay = image.copy()

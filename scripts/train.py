@@ -130,6 +130,8 @@ def train(configs):
         from datasets.nusc import NuscDataset as Dataset
     elif configs["dataset"] == "KittiDataset":
         from datasets.kitti import KittiDataset as Dataset
+    elif configs["dataset"] == "GACRNDDataset":
+        from datasets.gacrnd import GACRNDDataset as Dataset
     else:
         raise NotImplementedError("Dataset not implemented")
 
@@ -168,19 +170,27 @@ def train(configs):
     # This dynamic selection allows for flexible model architectures based on training objectives
     if optim_dict["vertices_rgb"] and optim_dict["vertices_label"] and (not optim_dict["vertices_z"]):
         from models.voxel import SquareFlatGridRGBLabel as SquareFlatGrid
+        print("SquareFlatGridRGBLabel is selected")
     elif optim_dict["vertices_rgb"] and (not optim_dict["vertices_label"]) and optim_dict["vertices_z"]:
         from models.voxel import SquareFlatGridRGBZ as SquareFlatGrid
+        print("SquareFlatGridRGBZ is selected")
     elif optim_dict["vertices_rgb"] and (not optim_dict["vertices_label"]) and (not optim_dict["vertices_z"]):
         from models.voxel import SquareFlatGridRGB as SquareFlatGrid
+        print("SquareFlatGridRGB is selected")
     elif (not optim_dict["vertices_rgb"]) and optim_dict["vertices_label"] and (not optim_dict["vertices_z"]):
         from models.voxel import SquareFlatGridLabel as SquareFlatGrid
+        print("SquareFlatGridLabel is selected")
     elif (not optim_dict["vertices_rgb"]) and optim_dict["vertices_label"] and optim_dict["vertices_z"]:
         from models.voxel import SquareFlatGridLabelZ as SquareFlatGrid
+        print("SquareFlatGridLabelZ is selected")
     elif optim_dict["vertices_rgb"] and optim_dict["vertices_label"] and optim_dict["vertices_z"]:
         from models.voxel import SquareFlatGridRGBLabelZ as SquareFlatGrid
+        print("SquareFlatGridRGBLabelZ is selected")
     else:
         raise NotImplementedError("No such grid generator, please check your config[\"lr\"]")
 
+
+    
     # ==================== GRID MODEL INITIALIZATION ====================
     # Initialize the grid model based on whether depth optimization is enabled
     if optim_dict["vertices_z"]:

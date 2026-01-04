@@ -9,17 +9,19 @@ wandb:
 cluster: False
 replace_name: False
 
+
+camera_height: 1.56
 # BEV size
 bev_x_length: 100
 bev_y_length: 100
 bev_resolution: 0.1  # meters
 bev_x_pixel: 1000
 bev_y_pixel: 1000
-cut_range: 8
+cut_range: 10
 
 # Training Parameters
 waypoint_radius: 120  # meters
-batch_size: 4
+batch_size: 8
 pos_enc: 5
 lr: 
   vertices_rgb: 0.1
@@ -39,17 +41,17 @@ seg_loss_weight: 0.06
 normal_loss_weight: 0
 laplacian_loss_weight: 10
 rand_seed: 17
-epochs: 7
+epochs: 10
 
 # Performance Parameters
 num_workers: 8
 
 # Dataset Configuration
 dataset: "GACRNDDataset"
-base_dir: "/home/stevenchao/CBZoom/Auto-Labeling/Dataset/GACRT026_1758521322"
-image_dir: "/home/stevenchao/CBZoom/Auto-Labeling/Dataset/GACRT026_1758521322"
-label_dir: "/home/stevenchao/CBZoom/Auto-Labeling/Dataset/GACRT026_1758521322"
-lane_dir: "/home/stevenchao/CBZoom/Auto-Labeling/Dataset/GACRT026_1758521322"
+base_dir: "/mnt/d/work/data/GACRT026_1758521322/test_part"
+image_dir: "/mnt/d/work/data/GACRT026_1758521322/test_part"
+label_dir: "/mnt/d/work/data/GACRT026_1758521322/test_part"
+lane_dir: "/mnt/d/work/data/GACRT026_1758521322/test_part"
 ego_mask_dir: null  # Optional: directory name for ego vehicle masks (e.g., "ego_mask" or "image_ego_mask")
                      # If None, will try to identify ego vehicle from label using ego_label_values
 eval: False

@@ -16,22 +16,22 @@ from utils.pose import PoseBuffer, Pose6DOF
 camera_names = [
     # "front_narrow",
     "front_wide",
-    "left_front",
-    "right_front",
-    "back",
-    "left_back",
-    "right_back",
+    # "left_front",
+    # "right_front",
+    # "back",
+    # "left_back",
+    # "right_back",
 ]
 
 # Map camera names in code to calibration file names
 CAMERA_NAME_MAPPING = {
     "front_wide": "camera-front-wide",
-    "left_front": "camera-left-front",
-    "right_front": "camera-right-front",
-    "back": "camera-back",
-    "left_back": "camera-left-back",
-    "right_back": "camera-right-back",
-    "front_narrow": "camera-front-narrow",
+    # "left_front": "camera-left-front",
+    # "right_front": "camera-right-front",
+    # "back": "camera-back",
+    # "left_back": "camera-left-back",
+    # "right_back": "camera-right-back",
+    # "front_narrow": "camera-front-narrow",
 }
 
 
@@ -64,10 +64,11 @@ class GACRNDDataset(BaseDataset):
 
         x_offset = -configs["center_point"]["x"] + configs["bev_x_length"]/2
         y_offset = -configs["center_point"]["y"] + configs["bev_y_length"]/2
+
         self.world2bev = np.asarray([
-            [1, 0, 0, x_offset],
-            [0, 1, 0, y_offset],
-            [0, 0, 1, 0],
+            [1.0000000, 0.0000000,  0.0000000, x_offset],
+            [0.0000000,  1.0000000, 0.0000000, y_offset],
+            [0.0000000,  0.0000000, 1.0000000, 0.0000000],
             [0, 0, 0, 1]
         ], dtype=np.float32)
         self.min_distance = configs["min_distance"]
@@ -97,6 +98,10 @@ class GACRNDDataset(BaseDataset):
         else:
             raise ValueError(f"LiDAR calibration '{self.lidar_name}' not found or invalid. "
                            f"Available LiDARs: {list(self.lidar_calibrations.keys())}")
+        
+        
+        # Get GNSS to LiDAR top ENU transformation
+        self.imu2lidar = self.calib_manager.get_gnss_to_lidar_top_enu()
         
         # Load pose buffer first (poses are in LiDAR coordinate system)
         # Try odom.csv first, fallback to FramePose.txt
@@ -155,6 +160,28 @@ class GACRNDDataset(BaseDataset):
         
         # Optional: Filter poses in BEV range (similar to nusc)
         # self._filter_poses_in_bev_range(configs)
+        ref_camera2world_all = np.array(self.ref_camera2world_all)
+        print("before plane estimation, z std = ", ref_camera2world_all[:, 2, 3].std())
+        transform_normal2origin = robust_estimate_flatplane(np.array(ref_camera2world_all)[:, :3, 3]).astype(np.float32)
+        transform_normal2origin[2, 3] += configs["camera_height"]
+        self.ref_camera2world_all = transform_normal2origin[None] @ self.ref_camera2world_all
+        print("after plane estimation, z std = ", self.ref_camera2world_all[:, 2, 3].std())
+
+        # 7. filter poses in bev range
+        all_camera_xy = np.asarray(self.ref_camera2world_all)[:, :2, 3]
+        available_mask_x = abs(all_camera_xy[:, 0]) < configs["bev_x_length"] // 2 + 10
+        available_mask_y = abs(all_camera_xy[:, 1]) < configs["bev_y_length"] // 2 + 10
+        available_mask = available_mask_x & available_mask_y
+        available_idx = list(np.where(available_mask)[0])
+        print(f"before poses filtering, pose num = {available_mask.shape[0]}")
+        self.filter_by_index(available_idx)
+        print(f"after poses filtering, pose num = {available_mask.sum()}")
+        
+
+
+
+
+
     
     def _file_check(self):
         """Check if image and label files exist"""
@@ -235,10 +262,6 @@ class GACRNDDataset(BaseDataset):
         return exist_list
 
 
-
-
-
-
     def _load_all_camera_data_by_timestamp(self):
         """
         Load all camera data organized by timestamp, similar to nusc.py
@@ -296,19 +319,19 @@ class GACRNDDataset(BaseDataset):
         
         for timestamp_ms in tqdm(all_timestamps, desc="Loading data by timestamp"):
             # Try to find pose at this timestamp
-            car_pose = None
+            camera_pose = None
             if self.pose_buffer.has(timestamp_ms):
                 # Exact match
-                car_pose = self.pose_buffer.lookup(timestamp_ms)
+                camera_pose = self.pose_buffer.lookup(timestamp_ms)
             else:
                 # Try to find closest pose within allowed time difference
-                car_pose = self.pose_buffer.find_closest_pose(timestamp_ms, max_time_diff_ms)
+                camera_pose = self.pose_buffer.find_closest_pose(timestamp_ms, max_time_diff_ms)
                 if car_pose is None:
                     # Skip this timestamp if no pose found within tolerance
                     continue
             
             # Get car pose in world coordinate
-            car2world = car_pose.to_matrix().astype(np.float32)
+            camera2world = camera_pose.to_matrix().astype(np.float32)
             
             # Iterate through all cameras at this timestamp
             # Multiple cameras can have images at the same timestamp (synchronized capture)
@@ -341,7 +364,7 @@ class GACRNDDataset(BaseDataset):
                 camera2car = self.camera_calibrations[calib_camera_name].get_camera2car()
                 
                 # Compute camera2world (car2world @ camera2car)
-                camera2world = car2world @ camera2car
+                camera2world = camera2world
                 
                 # Get camera intrinsic
                 camera_intrinsic = camera_data_dict[camera_name]["camera_intrinsic"]
@@ -380,9 +403,10 @@ class GACRNDDataset(BaseDataset):
         camera_width = self.camera_calibrations[calib_camera_name].get_image_size()[0]
         camera_height = self.camera_calibrations[calib_camera_name].get_image_size()[1]
 
-        image_folder = join(self.base_dir, "image_raw", camera_name)
-        label_folder = join(self.base_dir, "raw_images_seg_mask2former", camera_name)
-
+        image_folder = join(self.base_dir, "undistorted_images", camera_name)
+        label_folder = join(self.base_dir, "images_seg_mask2former", camera_name)
+        # image_folder = join(self.base_dir, "image_raw", camera_name)
+        # label_folder = join(self.base_dir, "raw_images_seg_mask2former", camera_name)
         ## get all image files and label files
         image_files = [f for f in os.listdir(image_folder) if f.endswith(".jpg")]
         label_files = [f for f in os.listdir(label_folder) if f.endswith(".png")]
@@ -401,8 +425,10 @@ class GACRNDDataset(BaseDataset):
         timestamp_ms = [int(image_file.split("_")[0]) // 1_000_000 for image_file in image_files]
 
         ## load image files and label files
-        image_files = [join(self.base_dir, "image_raw", camera_name, f) for f in image_files]
-        label_files = [join(self.base_dir, "raw_images_seg_mask2former", camera_name, f) for f in label_files]
+        image_files = [join(self.base_dir, "undistorted_images", camera_name, f) for f in image_files]
+        label_files = [join(self.base_dir, "images_seg_mask2former", camera_name, f) for f in label_files]
+        # image_files = [join(self.base_dir, "image_raw", camera_name, f) for f in image_files]
+        # label_files = [join(self.base_dir, "raw_images_seg_mask2former", camera_name, f) for f in label_files]
         
         ## load ego mask files if available
         ego_mask_files = None
@@ -496,7 +522,7 @@ class GACRNDDataset(BaseDataset):
                     # Convert from LiDAR coordinate system to car coordinate system
                     # lidar2world -> car2world: car2world = lidar2world @ car2lidar
                     lidar2world = lidar_pose.to_matrix()
-                    car2world = lidar2world @ self.car2lidar
+                    car2world = np.linalg.inv(self.car2lidar) @ lidar2world @ self.car2lidar
                     car_pose = Pose6DOF.from_matrix(car2world)
                     
                     # Add pose (in car coordinate system) to buffer
@@ -530,7 +556,6 @@ class GACRNDDataset(BaseDataset):
         
         with open(odom_file, 'r') as f:
             reader = csv.DictReader(f)
-            
             for row in reader:
                 try:
                     # Parse timestamp (already in milliseconds)
@@ -560,16 +585,16 @@ class GACRNDDataset(BaseDataset):
                     quaternion = np.array([qx, qy, qz, qw], dtype=np.float64)
                     
                     # Create pose in LiDAR coordinate system
-                    lidar_pose = Pose6DOF(translation=translation, rotation=quaternion, rotation_type='quaternion')
-                    
-                    # Convert from LiDAR coordinate system to car coordinate system
-                    # lidar2world -> car2world: car2world = lidar2world @ car2lidar
-                    lidar2world = lidar_pose.to_matrix()
-                    car2world = lidar2world @ self.car2lidar
-                    car_pose = Pose6DOF.from_matrix(car2world)
+                    camera_pose = Pose6DOF(translation=translation, rotation=quaternion, rotation_type='quaternion')
+                    # lidar_pose = self.imu2lidar * imu_pose.to_matrix() @ np.linalg.inv(self.imu2lidar)
+                    # # Convert from LiDAR coordinate system to car coordinate system
+                    # # lidar2world -> car2world: car2world = lidar2world @ car2lidar
+                    # lidar2world = lidar_pose.to_matrix()
+                    # car2world = lidar2world @ self.car2lidar
+                    # car_pose = Pose6DOF.from_matrix(car2world)
                     
                     # Add pose (in car coordinate system) to buffer
-                    buffer.push(timestamp_ms, car_pose)
+                    buffer.push(timestamp_ms, camera_pose)
                     
                 except (ValueError, KeyError) as e:
                     print(f"Warning: Skipping invalid row: {row.get('time_stamp', 'unknown')}... Error: {e}")
@@ -647,9 +672,12 @@ class GACRNDDataset(BaseDataset):
         sample["static_label"] = label
         
         # Compute camera2world transformation
-        cv_camera2world = self.ref_camera2world[idx] @ sample["camera2ref"]
+        cv_camera2world = self.ref_camera2world[idx]
+        # cv_camera2world = self.ref_camera2world[idx]
+        # print(image_path,cv_camera2world) 
         camera2world = self.world2bev @ cv_camera2world
         sample["world2camera"] = np.linalg.inv(camera2world)
+        
         
         # Resize camera intrinsic
         resized_K = deepcopy(K)
@@ -790,6 +818,7 @@ class GACRNDDataset(BaseDataset):
         if ego_vehicle_mask is not None:
             label_to_mask = label_to_mask | ego_vehicle_mask
         if camera_body_mask is not None:
+            # print(label_to_mask.shape, camera_body_mask.shape)
             label_to_mask = label_to_mask | camera_body_mask
         
         # Set mask to 0 for masked areas
@@ -799,7 +828,7 @@ class GACRNDDataset(BaseDataset):
         label[~(mask.astype(bool))] = 64
         
         return mask, label
-    
+     
     @property
     def label_remaps(self):
         """
